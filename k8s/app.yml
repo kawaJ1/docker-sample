@@ -1,0 +1,44 @@
+apiVersion: apps/v1                              # APIバージョン：Deployment は apps/v1 を使用
+kind: Deployment                                 # リソース種別：Deployment（Pod の数や更新を管理）
+metadata:
+  name: spring-app-deploy                        # リソース名：Deployment の識別子（kubectl で参照）
+spec:
+  replicas: 3                                    # Pod数：常に維持する Pod の数
+  selector:
+    matchLabels:
+      app: spring-app                            # ラベル条件：管理対象 Pod を特定（template.labels と一致）
+  template:                                      # Podテンプレート：新規 Pod 作成時の設計図
+    metadata:
+      labels:
+        app: spring-app                          # Podラベル：Service の selector と一致させる
+    spec:
+      initContainers:                            # Initコンテナ：アプリ起動前に DB 接続を待つ
+        - name: wait-for-db
+          image: busybox
+          command: ['sh','-c','until nc -z db-svc 3306; do echo waiting for db; sleep 2; done;']
+      containers:                                # コンテナ一覧：Pod 内で動かすコンテナ定義
+        - name: spring-app-ctr                   # コンテナ名：任意の表示用識別子
+          image: spring-app:latest               # コンテナイメージ：事前に docker build で作成
+          imagePullPolicy: IfNotPresent          # イメージ取得方針：ローカルにあれば再取得しない
+          ports:
+            - containerPort: 8080                # コンテナポート：アプリが待ち受けるポート
+          env:                                   # 環境変数：DB 接続情報を指定
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:mysql://db-svc:3306/sampledb   # DB接続URL：Service名 + ポート + DB名
+            - name: SPRING_DATASOURCE_USERNAME
+              value: user                                    # DBユーザー名
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: pass                                    # DBパスワード
+---
+apiVersion: v1                                    # APIバージョン：Service は v1 を使用
+kind: Service                                     # リソース種別：Service（通信の入り口を定義）
+metadata:
+  name: spring-app-svc                            # リソース名：Service の識別子（名前解決にも利用）
+spec:
+  selector:
+    app: spring-app                               # ラベル条件：対象 Pod を特定（Deployment の Pod ラベルと一致）
+  type: NodePort                                  # 公開方式：ノードのポートを開放し外部アクセスを可能にする
+  ports:
+    - port: 8080                                  # Serviceポート：クラスタ内部で公開されるポート
+      targetPort: 8080                            # ターゲットポート：Pod 内アプリが待ち受けるポート
+      nodePort: 30080                             # ノードポート：ノード上で固定的に開けるポート（30000–32767）

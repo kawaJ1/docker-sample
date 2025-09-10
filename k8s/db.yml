@@ -1,0 +1,41 @@
+apiVersion: apps/v1                              # APIバージョン：Deployment は apps/v1 を使用
+kind: Deployment                                 # リソース種別：Deployment（DB 用）
+metadata:
+  name: db-deploy                                # リソース名：Deployment の識別子（kubectl で参照）
+spec:
+  replicas: 1                                    # Pod数：常に維持する Pod の数
+  selector:
+    matchLabels:
+      app: db                                    # ラベル条件：管理対象 Pod を特定
+  template:                                      # Podテンプレート：新規 Pod 作成時の設計図
+    metadata:
+      labels:
+        app: db                                  # Podラベル：Service の selector と一致させる
+    spec:
+      containers:                                # コンテナ一覧：Pod 内で動かすコンテナ定義
+        - name: mysql-ctr                        # コンテナ名：任意の識別子
+          image: mysql:8.0                       # コンテナイメージ：公式 MySQL 8.0 を使用
+          ports:
+            - containerPort: 3306                # コンテナポート：MySQL の標準ポート
+          env:                                   # 環境変数：初期設定を渡す
+            - name: MYSQL_ROOT_PASSWORD
+              value: rootpass                    # rootパスワード：管理者ユーザー用
+            - name: MYSQL_DATABASE
+              value: sampledb                    # データベース名：起動時に自動作成
+            - name: MYSQL_USER
+              value: user                        # 一般ユーザー名
+            - name: MYSQL_PASSWORD
+              value: pass                        # 一般ユーザーのパスワード
+---
+apiVersion: v1                                   # APIバージョン：Service は v1  を使用
+kind: Service                                    # リソース種別：Service（DB 接続用）
+metadata:
+  name: db-svc                                   # リソース名：Service 名（アプリはこの名前で解決）
+spec:
+  type: NodePort                                 # 公開方式：ノードのポートを開放し外部アクセスを可能にする
+  selector:
+    app: db                                      # ラベル条件：対象 Pod（MySQL Pod）を特定
+  ports:
+    - port: 3306                                 # Serviceポート：クラスタ内部で公開されるポート
+      targetPort: 3306                           # ターゲットポート：Pod（MySQL コンテナ）が待ち受けるポート
+      nodePort: 30306                            # ホストで開くポート（30000-32767 の範囲）
